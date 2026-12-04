@@ -1,0 +1,13 @@
+{
+  "about": "Advisory only. Run with --shadow and retain the output. One item per finding in the merged report: state is {finding, constraints} where constraints is CONSTRAINTS.md. The human GO/NO-GO reads the log next to the report.",
+  "questions": {
+    "blocks_merge": {
+      "type": "noul",
+      "instructions": {"question": "Under `constraints`, must `finding` be fixed before this change merges?",
+                       "focus": "Judge against the written constraints, not general taste. A style preference with no constraint behind it does not block."},
+      "criteria": {"true": {"what": "The finding violates a stated constraint, breaks correctness, security, data integrity, or accessibility, or leaves a test that does not prove the behavior."},
+                   "false": {"what": "The finding is a suggestion, a style preference, or a concern no constraint names."}}
+    }
+  },
+  "policy": {"noul_band": [0.35, 0.65]}
+}

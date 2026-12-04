@@ -1,0 +1,20 @@
+{
+  "about": "One item per (proposal, evidence) pair root prepares while writing the spec: evidence is an existing test, contract, or simpler alternative. clean skips the griller; flag or escalate sends only the flagged pairs to the grill. At most 8 pairs, 2 minutes of prep.",
+  "questions": {
+    "breaks_evidence": {
+      "type": "noul",
+      "instructions": {"question": "Is `evidence` at risk from `proposal`?",
+                       "focus": "Judge only this proposal against this specific assertion or contract. A possible failure on some input counts as a risk."},
+      "criteria": {"true": {"what": "The proposal would fail the assertion as written, or could fail it on some input unless implementation explicitly preserves the asserted behavior."},
+                   "false": {"what": "The proposal leaves the asserted behavior intact on every input the evidence covers, or the evidence checks an unrelated behavior."}}
+    },
+    "redundant": {
+      "type": "noul",
+      "instructions": {"question": "Is `proposal` unnecessary for `goal` because `evidence` already achieves the same outcome with less change?",
+                       "focus": "Judge the specific proposal, not whether the overall project is useful. If `evidence` is a test rather than an alternative, answer false."},
+      "criteria": {"true": {"what": "The existing state or alternative in `evidence` meets the goal and makes this proposal redundant or avoidably complex."},
+                   "false": {"what": "The proposal directly meets a stated need that the existing state or alternative does not cover."}}
+    }
+  },
+  "policy": {"noul_band": [0.35, 0.65]}
+}
