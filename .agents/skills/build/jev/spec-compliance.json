@@ -1,0 +1,27 @@
+{
+  "about": "One item per completed task: state is {task, diff} with the full diff for that task (batched, never per file: a requirement met in another file is unreadable per slice). clean skips the spec reviewer; flag or escalate runs it with the flagged questions named.",
+  "questions": {
+    "missing_requirement": {
+      "type": "noul",
+      "instructions": {"question": "Does `diff` leave any requirement or acceptance criterion in `task` unimplemented?",
+                       "ground": "Only `task` is truth. The implementer's report and comments inside the diff are claims, not evidence."},
+      "criteria": {"true": {"what": "A stated requirement or acceptance criterion has no corresponding change, or the change covers only part of it."},
+                   "false": {"what": "Every stated requirement and criterion has a corresponding change in the diff."}}
+    },
+    "extra_work": {
+      "type": "noul",
+      "instructions": {"question": "Does `diff` add behavior, abstraction, configuration or files that `task` did not ask for?",
+                       "ground": "Only `task` is truth. Tests that pin the requested behavior are not extra work."},
+      "criteria": {"true": {"what": "The diff contains speculative features, unrequested refactors, new flexibility, or changes to unrelated files."},
+                   "false": {"what": "Every change traces to a requirement in the task or to its tests."}}
+    },
+    "misunderstanding": {
+      "type": "noul",
+      "instructions": {"question": "Does `diff` implement a different reading of `task` than the one its text states?",
+                       "ground": "Only `task` is truth. Compare the behavior the diff produces with the behavior the task describes."},
+      "criteria": {"true": {"what": "The diff solves a neighboring problem, inverts a condition, or changes a different surface than the task names."},
+                   "false": {"what": "The diff's behavior matches the task's stated behavior."}}
+    }
+  },
+  "policy": {"noul_band": [0.35, 0.65]}
+}

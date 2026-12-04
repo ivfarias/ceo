@@ -1,0 +1,16 @@
+{
+  "about": "One item per reviewer finding that cites file:line: state is {finding, source} where source is the cited lines, verified first by code to exist at that path and line. flag means the finding stands; clean means the source does not support it and it is demoted to a note; escalate means root reads it. A failed gate never clears a finding.",
+  "questions": {
+    "relation": {
+      "type": "choice",
+      "instructions": {"question": "How does `source` relate to the review `finding`?",
+                       "focus": "Judge only the supplied source lines; do not infer behavior from unseen code."},
+      "criteria": {"supports": {"what": "The source states the finding or directly implies that it is true.",
+                                "not_for": "Source is topically related but never asserts the finding's key claim."},
+                   "contradicts": "The source states the opposite of the finding or implies it is false.",
+                   "says_nothing": {"what": "The source does not address what the finding asserts, either way.",
+                                    "not_for": "Partial context that still establishes the finding; that is supports."}}
+    }
+  },
+  "policy": {"choice_confidence": 0.8, "flag_choices": {"relation": ["supports"]}}
+}
