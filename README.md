@@ -1,4 +1,4 @@
-# Dev Workflow
+# CEO Workflow
 
 A development process for AI coding agents. It takes a change from a spec through implementation, tests, review, and release. Each phase records its decisions and evidence in the repository so the next session can pick up the work.
 
