@@ -26,6 +26,8 @@ Jev is an optional service. If disabled or unavailable, check the original evide
 
 Without a local profile at `.agents/workflow-models.local.json`, the resolver uses the current session.
 
+Add `--probe` to send one short liveness call to each pi route before work starts. A route passes when it replies with text and does not stop on an error; the exit code does not decide. The output drops failed routes and lists each one under `skipped` with pi's reason. For `council`, `seats` holds the first live route of each `family`, up to three. Use the first live route in order. When every route fails, report the reasons and use the current session. Use only the routes in the profile: never add a provider the user did not choose, and never ask the user to paste a provider key. A missing route is a setup step for the user (`onboard.py --setup` or their CLI's own login).
+
 ## Optional CLI recipes
 
 | Harness | How to start |

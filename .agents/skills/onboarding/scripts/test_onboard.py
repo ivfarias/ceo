@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -699,6 +700,43 @@ class SetupTests(unittest.TestCase):
             self.assertIn("ROUTE OK p/good", out)
             self.assertIn("ROUTE FAIL p/bad No API key found for bad.", out)
             self.assertIn("NO ROUTE deep", out)
+
+
+class InstallScriptTests(unittest.TestCase):
+    SCRIPT = Path(onboard.__file__).resolve().parent / "install.sh"
+
+    def run_script(self, cwd, *args):
+        """install.sh with WORKFLOW_SOURCE set and python3 recorded; (result, recorded calls)."""
+        bin_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, bin_dir)
+        log = bin_dir / "python.log"
+        (bin_dir / "python3").write_text(f'#!/bin/sh\necho "$@" >> {log}\n')
+        (bin_dir / "python3").chmod(0o755)
+        env = {**os.environ, "WORKFLOW_SOURCE": str(REPO), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+        run = subprocess.run(["bash", str(self.SCRIPT), *args], cwd=cwd, env=env,
+                             capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        return run, (log.read_text().splitlines() if log.exists() else [])
+
+    def test_installs_into_the_git_root_and_setup_is_opt_in(self):
+        with tempfile.TemporaryDirectory() as td:
+            target = Path(td)
+            (target / "sub").mkdir()
+            subprocess.run(["git", "init", "-q", str(target)], check=True)
+            real = str(target.resolve())
+            onboard_cmd = f"{REPO}/.agents/skills/onboarding/scripts/onboard.py --source {REPO} {real}"
+            run, calls = self.run_script(target / "sub")
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(calls, [onboard_cmd])
+            run, calls = self.run_script(target / "sub", "--setup")
+            self.assertEqual(calls, [onboard_cmd,
+                                     f"{real}/.agents/skills/onboarding/scripts/onboard.py --setup {real}"])
+
+    def test_outside_a_repository_prints_the_fix(self):
+        with tempfile.TemporaryDirectory() as td:
+            run, calls = self.run_script(td)
+            self.assertEqual(run.returncode, 1)
+            self.assertIn("FIX run this inside the git repository", run.stdout)
+            self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":
