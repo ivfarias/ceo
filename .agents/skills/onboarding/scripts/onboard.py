@@ -2,6 +2,7 @@
 """Onboard a repo onto the six skills: evidence, --check, apply.
 
     onboard.py [--check] [--source DIR] [--no-run] [--json] [--answers FILE] [--yes] [--model-profile FILE] [TARGET]
+    onboard.py --setup | --probe-routes [TARGET]
 
 --check never writes into TARGET: it lists every missing REQUIRED item (exit 1
 when any) plus the evidence the interview will cite (commands, tree, tests,
@@ -537,6 +538,64 @@ def environment_report(repo):
     return out
 
 
+PRESETS = Path(__file__).resolve().parents[1] / "presets"
+PI_PACKAGE = "@earendil-works/pi-coding-agent"
+
+
+def _route_label(route):
+    return "/".join(route[k] for k in ("provider", "model") if route.get(k)) or route["harness"]
+
+
+def probe_routes(repo):
+    """Probe each route in the saved profile once; 1 when a configured tier has no live route."""
+    profile = models.workflow_profile(repo)
+    results, code = {}, 0
+    for tier in models.WORKFLOW_TIERS:
+        routes = profile.get(tier) or []
+        for route in routes:
+            key = json.dumps(route, sort_keys=True)
+            if key not in results:
+                _, skipped = models.probed_routes([route], run=subprocess.run)
+                results[key] = skipped[0]["reason"] if skipped else None
+                reason = results[key]
+                print(f"ROUTE OK {_route_label(route)}" if reason is None
+                      else f"ROUTE FAIL {_route_label(route)} {reason}")
+        if routes and all(results[json.dumps(r, sort_keys=True)] for r in routes):
+            print(f"NO ROUTE {tier} — every route failed; the workflow uses the current session")
+            code = 1
+    return code
+
+
+def setup(repo, preset="opencode-console"):
+    """Node.js 22, pi, the OpenCode Console sign-in, the preset profile, then the route probe."""
+    repo = Path(repo)
+    try:
+        node = subprocess.run(["node", "--version"], capture_output=True, text=True).stdout
+        major = int(node.strip().lstrip("v").split(".")[0])
+    except (OSError, ValueError):
+        major = 0
+    if major < 22:
+        print("FIX install Node.js 22 or later, then run onboard.py --setup again")
+        return 1
+    steps = [] if shutil.which("pi") else [["npm", "install", "-g", PI_PACKAGE]]
+    steps += [["npx", "-y", "@opencode/console", "setup", "pi"], ["pi", "update", "--models"]]
+    for cmd in steps:
+        print(" ".join(cmd))
+        try:
+            ok = subprocess.run(cmd).returncode == 0
+        except OSError:
+            ok = False
+        if not ok:
+            print(f"FIX {' '.join(cmd)} failed; fix it and run onboard.py --setup again")
+            return 1
+    path = repo / models.LOCAL_WORKFLOW_PROFILE
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text((PRESETS / f"{preset}.json").read_text(encoding="utf-8"), encoding="utf-8")
+        print(f"applied {models.LOCAL_WORKFLOW_PROFILE} from the {preset} preset")
+    return probe_routes(repo)
+
+
 def main(argv=None):
     # the task text says parents[3]; the scripts/ dir adds a level — parents[4] is the repo root
     default_source = str(Path(__file__).resolve().parents[4])
@@ -549,8 +608,16 @@ def main(argv=None):
     ap.add_argument("--yes", action="store_true", help="accept every recommendation without asking")
     ap.add_argument("--model-profile", type=Path, metavar="FILE",
                     help="save explicitly chosen local model routes; no credentials")
+    ap.add_argument("--setup", action="store_true",
+                    help="install pi, sign in to OpenCode Console, save the preset profile, probe routes")
+    ap.add_argument("--probe-routes", action="store_true",
+                    help="send one liveness call per saved route and report which answer")
     ap.add_argument("target", nargs="?", default=".")
     args = ap.parse_args(argv)
+    if args.setup:
+        return setup(Path(args.target).resolve())
+    if args.probe_routes:
+        return probe_routes(Path(args.target).resolve())
     repo, source = Path(args.target).resolve(), Path(args.source).resolve()
     profile = None
     if args.model_profile:
