@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 import onboard
+from onboard import models
 
 # The repo containing this script. The task text says parents[3], but the
 # scripts/ dir adds a level: parents[3] is .agents/, parents[4] is the root.
@@ -622,6 +624,119 @@ class ApplyTests(unittest.TestCase):
             onboard.apply(repo, REPO, answers={}, run=False)
             self.assertEqual(existing.read_text(), "local skills\n")
             self.assertFalse(existing.parent.is_symlink())
+
+
+class SetupTests(unittest.TestCase):
+    """--setup provisions pi and the OpenCode Console routes; --probe-routes reports each route."""
+
+    OK = json.dumps({"type": "message_end", "message": {
+        "role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "OK"}]}})
+
+    def run_main(self, args, answers, which="/usr/bin/pi"):
+        """onboard.main with a stubbed subprocess.run; (exit code, commands, stdout)."""
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            if cmd[0] == "node":
+                return subprocess.CompletedProcess(cmd, 0, stdout=answers.get("node", "v22.1.0\n"))
+            if cmd[:2] == ["pi", "-p"]:
+                model = cmd[cmd.index("--model") + 1]
+                bad = model in answers.get("bad", ())
+                return subprocess.CompletedProcess(cmd, 1, stdout="" if bad else self.OK,
+                                                   stderr=f"No API key found for {model}." if bad else "")
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with mock.patch.object(onboard.subprocess, "run", side_effect=run), \
+                mock.patch.object(onboard.shutil, "which", return_value=which), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            code = onboard.main(args)
+        return code, calls, out.getvalue()
+
+    def test_setup_order_preset_and_probe(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            code, calls, out = self.run_main(["--setup", str(repo)], {}, which=None)
+            self.assertEqual(code, 0, out)
+            steps = [c[:4] for c in calls if c[:2] != ["pi", "-p"]]
+            self.assertEqual(steps, [["node", "--version"],
+                                     ["npm", "install", "-g", "@earendil-works/pi-coding-agent"],
+                                     ["npx", "-y", "@opencode/console", "setup"],
+                                     ["pi", "update", "--models"]])
+            saved = json.loads((repo / models.LOCAL_WORKFLOW_PROFILE).read_text())
+            preset = json.loads((onboard.PRESETS / "opencode-console.json").read_text())
+            self.assertEqual(saved, preset)
+            self.assertIn("ROUTE OK opencode-go/muse-ember-1.1-free", out)
+            self.assertNotIn("auth login", out)
+
+    def test_setup_keeps_a_saved_profile(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            path = repo / models.LOCAL_WORKFLOW_PROFILE
+            path.parent.mkdir(parents=True)
+            path.write_text('{"routine": [{"harness": "pi", "provider": "p", "model": "mine"}]}')
+            code, _, out = self.run_main(["--setup", str(repo)], {})
+            self.assertEqual(code, 0, out)
+            self.assertIn('"mine"', path.read_text())
+            self.assertIn("ROUTE OK p/mine", out)
+
+    def test_old_node_stops_before_anything_else(self):
+        with tempfile.TemporaryDirectory() as td:
+            code, calls, out = self.run_main(["--setup", td], {"node": "v20.11.0\n"})
+            self.assertEqual(code, 1)
+            self.assertEqual(calls, [["node", "--version"]])
+            self.assertIn("FIX install Node.js 22 or later", out)
+
+    def test_probe_routes_reports_and_fails_a_tier_with_no_live_route(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            path = repo / models.LOCAL_WORKFLOW_PROFILE
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({
+                "routine": [{"harness": "pi", "provider": "p", "model": "good"}],
+                "deep": [{"harness": "pi", "provider": "p", "model": "bad"}]}))
+            code, _, out = self.run_main(["--probe-routes", str(repo)], {"bad": ("bad",)})
+            self.assertEqual(code, 1)
+            self.assertIn("ROUTE OK p/good", out)
+            self.assertIn("ROUTE FAIL p/bad No API key found for bad.", out)
+            self.assertIn("NO ROUTE deep", out)
+
+
+class InstallScriptTests(unittest.TestCase):
+    SCRIPT = Path(onboard.__file__).resolve().parent / "install.sh"
+
+    def run_script(self, cwd, *args):
+        """install.sh with WORKFLOW_SOURCE set and python3 recorded; (result, recorded calls)."""
+        bin_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, bin_dir)
+        log = bin_dir / "python.log"
+        (bin_dir / "python3").write_text(f'#!/bin/sh\necho "$@" >> {log}\n')
+        (bin_dir / "python3").chmod(0o755)
+        env = {**os.environ, "WORKFLOW_SOURCE": str(REPO), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+        run = subprocess.run(["bash", str(self.SCRIPT), *args], cwd=cwd, env=env,
+                             capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        return run, (log.read_text().splitlines() if log.exists() else [])
+
+    def test_installs_into_the_git_root_and_setup_is_opt_in(self):
+        with tempfile.TemporaryDirectory() as td:
+            target = Path(td)
+            (target / "sub").mkdir()
+            subprocess.run(["git", "init", "-q", str(target)], check=True)
+            real = str(target.resolve())
+            onboard_cmd = f"{REPO}/.agents/skills/onboarding/scripts/onboard.py --source {REPO} {real}"
+            run, calls = self.run_script(target / "sub")
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(calls, [onboard_cmd])
+            run, calls = self.run_script(target / "sub", "--setup")
+            self.assertEqual(calls, [onboard_cmd,
+                                     f"{real}/.agents/skills/onboarding/scripts/onboard.py --setup {real}"])
+
+    def test_outside_a_repository_prints_the_fix(self):
+        with tempfile.TemporaryDirectory() as td:
+            run, calls = self.run_script(td)
+            self.assertEqual(run.returncode, 1)
+            self.assertIn("FIX run this inside the git repository", run.stdout)
+            self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":

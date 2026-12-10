@@ -1,0 +1,25 @@
+{
+  "routine": [
+    {"harness": "pi", "provider": "opencode-go", "model": "muse-ember-1.1-free", "level": "max", "family": "muse"},
+    {"harness": "pi", "provider": "opencode-go", "model": "subq-savant-1.4-free", "level": "max", "family": "subq"},
+    {"harness": "pi", "provider": "opencode-go", "model": "deepseek-v4.1-flash", "level": "max", "family": "deepseek"},
+    {"harness": "pi", "provider": "console-minimax-pi", "model": "MiniMax-M3.1-Flash", "level": "max", "family": "minimax"},
+    {"harness": "pi", "provider": "console-z-ai", "model": "glm-5.3-flash", "level": "max", "family": "glm"}
+  ],
+  "standard": [
+    {"harness": "pi", "provider": "opencode-go", "model": "deepseek-v4.1-flash", "level": "max", "family": "deepseek"},
+    {"harness": "pi", "provider": "console-minimax-pi", "model": "MiniMax-M3.1-Flash", "level": "max", "family": "minimax"},
+    {"harness": "pi", "provider": "console-z-ai", "model": "glm-5.3-flash", "level": "max", "family": "glm"}
+  ],
+  "deep": [
+    {"harness": "pi", "provider": "console-minimax-pi", "model": "MiniMax-M4", "level": "max", "family": "minimax"},
+    {"harness": "pi", "provider": "console-z-ai", "model": "glm-5.4", "level": "max", "family": "glm"},
+    {"harness": "pi", "provider": "opencode-go", "model": "deepseek-v4.1-flash", "level": "max", "family": "deepseek"}
+  ],
+  "council": [
+    {"harness": "pi", "provider": "console-z-ai", "model": "glm-5.4", "level": "max", "family": "glm"},
+    {"harness": "pi", "provider": "console-minimax-pi", "model": "MiniMax-M4", "level": "max", "family": "minimax"},
+    {"harness": "native", "family": "client"},
+    {"harness": "pi", "provider": "opencode-go", "model": "deepseek-v4.1-flash", "level": "max", "family": "deepseek"}
+  ]
+}
