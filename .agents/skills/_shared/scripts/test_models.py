@@ -61,6 +61,7 @@ echo "$@" >> "$PI_CALLS"
 for arg in "$@"; do model_next=$take; take=; [ "$arg" = --model ] && take=1; [ -n "$model_next" ] && model=$arg; done
 case $model in
   *bad*) echo "No API key found for $model." >&2 ;;
+  *halt*) echo '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"quota exceeded","content":[{"type":"text","text":"partial"}]}}' ;;
   *) echo '{"type":"message_end","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"OK"}]}}' ;;
 esac
 """
@@ -101,6 +102,11 @@ class ProbeTest(unittest.TestCase):
                                            "reason": "No API key found for bad-one."}])
         self.assertEqual(len(self.calls.read_text().splitlines()), 2)
 
+    def test_a_reply_that_stops_on_error_fails(self):
+        self.profile.write_text(json.dumps({"routine": [self.pi("halt")]}))
+        out = self.select("--workflow", "routine", "--probe")
+        self.assertEqual(out["skipped"], [{"route": self.pi("halt"), "reason": "quota exceeded"}])
+
     def test_without_probe_no_model_request_is_sent(self):
         self.profile.write_text(json.dumps({"routine": [self.pi("good")]}))
         out = self.select("--workflow", "routine")
@@ -109,12 +115,12 @@ class ProbeTest(unittest.TestCase):
 
     def test_council_seats_take_one_live_route_per_family(self):
         native = {"harness": "native", "model": "host", "family": "client"}
-        council = [self.pi("glm-bad", "glm"), self.pi("glm-good", "glm"),
+        council = [self.pi("glm-bad", "glm"), self.pi("glm-good", "glm"), self.pi("glm-alt", "glm"),
                    self.pi("m4", "minimax"), native, self.pi("ds", "deepseek")]
         self.profile.write_text(json.dumps({"council": council}))
         seats = self.select("--workflow", "council", "--probe")["seats"]
         self.assertEqual(seats, [self.pi("glm-good", "glm"), self.pi("m4", "minimax"), native])
-        self.profile.write_text(json.dumps({"council": council[:3] + council[4:]}))
+        self.profile.write_text(json.dumps({"council": council[:4] + council[5:]}))
         seats = self.select("--workflow", "council", "--probe")["seats"]
         self.assertEqual(seats, [self.pi("glm-good", "glm"), self.pi("m4", "minimax"),
                                  self.pi("ds", "deepseek")])
